@@ -75,7 +75,8 @@ function allowOperator(origin) {
   })
   view.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   view.setDevicePermissionHandler(
-    (details) => ours(details.origin) && (details.deviceType === 'usb' || details.deviceType === 'serial') && isOperator(details.device),
+    // GBRADIO_SELFTEST_NO_DEVICE: for staged screenshots, leave a plugged-in Operator alone.
+    (details) => !process.env.GBRADIO_SELFTEST_NO_DEVICE && ours(details.origin) && (details.deviceType === 'usb' || details.deviceType === 'serial') && isOperator(details.device),
   )
   // If the page does ask for a device, answer for the user: the Operator, or nothing.
   view.on('select-usb-device', (event, details, callback) => {
