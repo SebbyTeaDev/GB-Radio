@@ -426,7 +426,16 @@ closeToTray.addEventListener('change', () => {
   setCloseToTray(settings.closeToTray)
 })
 
-initUpdates($('app-version'), $<HTMLButtonElement>('check-updates'), $('update-message'))
+const updatesOnStart = $<HTMLInputElement>('updates-on-start')
+updatesOnStart.checked = settings.checkUpdatesOnStart
+updatesOnStart.addEventListener('change', () => {
+  settings.checkUpdatesOnStart = updatesOnStart.checked
+  save()
+})
+initUpdates(
+  { version: $('app-version'), button: $<HTMLButtonElement>('check-updates'), message: $('update-message'), settingsButton: settingsToggle },
+  () => settings.checkUpdatesOnStart,
+)
 
 settingsToggle.addEventListener('click', () => {
   settingsPanel.hidden = !settingsPanel.hidden

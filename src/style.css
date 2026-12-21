@@ -378,6 +378,8 @@ html.app label.app-only { display: flex; margin-top: 10px; }
 html.app p.app-only { display: block; }
 html.app .updates.app-only { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .updates .fine { margin: 0; flex-basis: 100%; min-height: 1.2em; }
+/* A dot on the Settings button when a newer version is waiting. */
+#settings-toggle[data-update]::after { content: ''; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--on); display: inline-block; }
 html.app .web-only { display: none; }
 html.app, html.app body { background: transparent; }
 html.app body { display: block; min-height: 0; padding: 22px; overflow: hidden; transition: none; }
