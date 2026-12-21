@@ -44,6 +44,12 @@ export class Radio {
     return this.starting
   }
 
+  /** Starts the emulator core without a game and returns its name; used by the app's self-check. */
+  async warmUp(): Promise<string> {
+    const core = await this.boot()
+    return `${core.version.projectName} ${core.version.projectVersion}`
+  }
+
   /** Starts broadcasting a game as it runs by itself, replacing whatever was on air. */
   async tune(rom: Uint8Array, info: CartInfo): Promise<void> {
     const core = await this.boot()

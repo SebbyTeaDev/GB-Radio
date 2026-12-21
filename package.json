@@ -37,6 +37,7 @@
     "files": [
       "dist/**",
       "electron/**",
+      "csp.cjs",
       "build/icon.png",
       "package.json",
       "LICENSE",

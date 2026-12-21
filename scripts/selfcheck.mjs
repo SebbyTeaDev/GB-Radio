@@ -31,6 +31,8 @@ child.on('exit', () => {
   const report = JSON.parse(line.slice('SELFTEST '.length))
   const checks = {
     'page is cross-origin isolated (the sound engine needs it)': report.isolated === true,
+    'the sound engine starts under the security policy': report.engineStarts === true,
+    'the security policy blocked nothing the app needs': Array.isArray(report.blockedByPolicy) && report.blockedByPolicy.length === 0,
     'the console is laid out': report.layout === 'tall' || report.layout === 'wide',
     'the window matches the console outline': report.viewport[0] === Math.ceil(report.console[0]) + 44,
     'a press at the top of the console starts a drag': report.dragsFromTop === true,

@@ -54,6 +54,11 @@ jobs:
       - name: No game data in the repository
         run: node scripts/check-repo-clean.mjs
 
+      # Only what ships inside the app. The build tools have their own advisories,
+      # which matter to whoever runs a build, not to someone running GB Radio.
+      - name: No known high-severity vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Typecheck
         run: npm run typecheck
 

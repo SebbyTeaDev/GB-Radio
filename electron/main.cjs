@@ -9,8 +9,11 @@ const OPERATOR_VENDOR_ID = 0x16d0
 const DEV_SERVER = 'http://localhost:5173'
 const DIST = path.join(__dirname, '..', 'dist')
 const dev = process.argv.includes('--dev')
+const CSP = require('../csp.cjs')
 const ICON = path.join(__dirname, '..', 'build', 'icon.png')
-const selfTest = process.env.GBRADIO_SELFTEST // path for a screenshot; the app checks itself and quits
+// The self-check (and the page scripts it can be given) exists for development
+// and CI. An installed app ignores those switches.
+const selfTest = app.isPackaged ? undefined : process.env.GBRADIO_SELFTEST // path for a screenshot; the app checks itself and quits
 
 // The self-check runs as its own app: separate settings, and not blocked by (or
 // poking at) a GB Radio that is already open.
@@ -37,6 +40,11 @@ const TYPES = {
  */
 function serve() {
   const server = http.createServer((request, response) => {
+    // Only this app's own window, asking by this address, is answered.
+    if (request.headers.host !== `127.0.0.1:${server.address().port}` || request.method !== 'GET') {
+      response.writeHead(403).end()
+      return
+    }
     const name = decodeURIComponent(new URL(request.url, 'http://localhost').pathname)
     const file = path.normalize(path.join(DIST, name === '/' ? 'index.html' : name))
     if (!file.startsWith(DIST + path.sep)) {
@@ -53,6 +61,8 @@ function serve() {
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cross-Origin-Embedder-Policy': 'require-corp',
         'Cache-Control': 'no-store',
+        'Content-Security-Policy': CSP,
+        'X-Content-Type-Options': 'nosniff',
       })
       response.end(data)
     })
@@ -132,7 +142,7 @@ async function createWindow() {
 
   await window.loadURL(origin)
   window.show()
-  if (process.env.GBRADIO_SELFTEST_MINIMIZED) window.minimize() // self-check: does a cartridge go on air unseen?
+  if (selfTest && process.env.GBRADIO_SELFTEST_MINIMIZED) window.minimize() // self-check: does a cartridge go on air unseen?
   if (selfTest) await runSelfTest(window)
 }
 
@@ -285,6 +295,20 @@ async function runSelfTest(window) {
     await window.webContents.executeJavaScript(process.env.GBRADIO_SELFTEST_JS)
     await new Promise((resolve) => setTimeout(resolve, 800))
   }
+  // The sound engine must start under the page's security policy: start it
+  // with no game (WebAssembly, its data file, its filesystem) and count
+  // anything the policy blocked along the way.
+  const engine = await window.webContents.executeJavaScript(`(async () => {
+    const blocked = []
+    document.addEventListener('securitypolicyviolation', (e) => blocked.push(e.violatedDirective + ' ' + e.blockedURI))
+    try {
+      const name = await window.gbRadioSelfCheck.startEngine()
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      return { started: /mGBA/i.test(name), name, blocked }
+    } catch (error) {
+      return { started: false, error: String(error), blocked }
+    }
+  })()`)
   const report = await window.webContents.executeJavaScript(`(async () => ({
     isolated: crossOriginIsolated,
     operatorsVisible: (await navigator.usb.getDevices()).length,
@@ -301,6 +325,10 @@ async function runSelfTest(window) {
     viewport: [innerWidth, innerHeight],
     layout: document.querySelector('.radio').dataset.layout,
   }))()`)
+  report.engineStarts = engine.started
+  report.engineError = engine.error
+  report.engineName = engine.name
+  report.blockedByPolicy = engine.blocked
   const image = await window.webContents.capturePage()
   // Dragging: a press near the top of the console, above the screen, must start a drag.
   const before = dragsStarted
