@@ -40,6 +40,8 @@ const MISSES_BEFORE_REMOVED = 4
 const CHUNK_ATTEMPTS = 3
 const READ_ATTEMPTS = 2
 const READ_FAILURES_BEFORE_WAITING = 3
+/** The largest Game Boy Advance cartridge is 32 MB. Anything claiming more is not read. */
+const MAX_ROM_BYTES = 64 * 1024 * 1024
 
 /**
  * Keeps one Operator open, polls its slot and reads each newly inserted
@@ -218,6 +220,9 @@ export class OperatorWatcher {
       let rom: Uint8Array
       let clean: boolean
       try {
+        if (!(cart.romSize > 0 && cart.romSize <= MAX_ROM_BYTES)) {
+          throw new Error(`The cartridge reports an impossible size (${cart.romSize} bytes).`)
+        }
         rom = new Uint8Array(cart.romSize)
         for (let offset = 0; offset < cart.romSize; offset += CHUNK) {
           const length = Math.min(CHUNK, cart.romSize - offset)

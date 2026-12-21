@@ -481,6 +481,8 @@ function onWatcher(event: WatcherEvent): void {
 }
 
 watcher.on(onWatcher)
+// For the app's self-check: start the sound engine with no game, to prove it runs under the security policy.
+Object.assign(window, { gbRadioSelfCheck: { startEngine: () => radio.warmUp() } })
 if (import.meta.env.DEV) Object.assign(window, { radio, station, watcher, broadcast }) // for poking at from the console
 
 // Audio needs one click on the page; after that, cartridge swaps play on their own.
