@@ -9,6 +9,14 @@ export interface NowPlaying {
   track: string
   paused: boolean
 }
+export type UpdateStatus =
+  | { state: 'checking' }
+  | { state: 'current'; version: string }
+  | { state: 'available'; version: string }
+  | { state: 'downloading'; percent: number }
+  | { state: 'installing'; version: string }
+  | { state: 'error'; message: string }
+
 export type AppCommand = 'toggle' | 'next' | 'previous'
 
 interface AppBridge {
@@ -18,6 +26,10 @@ interface AppBridge {
   nowPlaying(state: NowPlaying | null): void
   onCommand(handler: (command: AppCommand) => void): void
   setCloseToTray(enabled: boolean): void
+  appInfo(): Promise<{ version: string; canUpdate: boolean }>
+  checkForUpdates(): void
+  installUpdate(): void
+  onUpdateStatus(handler: (status: UpdateStatus) => void): void
   minimize(): void
   close(): void
 }
@@ -37,6 +49,53 @@ export function reportNowPlaying(state: NowPlaying | null): void {
   if (!bridge || key === reported) return
   reported = key
   bridge.nowPlaying(state)
+}
+
+/**
+ * Wires up "Check for updates" in Settings: shows the version, checks GitHub
+ * when asked, and offers to install a newer release when there is one.
+ */
+export function initUpdates(version: HTMLElement, button: HTMLButtonElement, message: HTMLElement): void {
+  if (!bridge) return
+  let found = '' // the newer version waiting to be installed, if any
+  const idle = () => {
+    button.disabled = false
+    button.textContent = found ? `Install ${found}` : 'Check for updates'
+  }
+  void bridge.appInfo().then((info) => {
+    version.textContent = `Version ${info.version}`
+  })
+  button.addEventListener('click', () => {
+    button.disabled = true
+    if (found) bridge.installUpdate()
+    else bridge.checkForUpdates()
+  })
+  bridge.onUpdateStatus((status) => {
+    switch (status.state) {
+      case 'checking':
+        message.textContent = 'Checking…'
+        break
+      case 'current':
+        message.textContent = `You have the latest version (${status.version}).`
+        idle()
+        break
+      case 'available':
+        found = status.version
+        message.textContent = `Version ${status.version} is available.`
+        idle()
+        break
+      case 'downloading':
+        message.textContent = `Downloading… ${status.percent}%`
+        break
+      case 'installing':
+        message.textContent = `Installing ${status.version}. GB Radio will restart.`
+        break
+      case 'error':
+        message.textContent = status.message
+        idle()
+        break
+    }
+  })
 }
 
 /** Tells the app what its close button should do. */
