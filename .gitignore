@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules/
+dist/
+release/
+
+# Game data never belongs in the repository
+.cache/
+*.gb
+*.gbc
+*.gba
+*.sav
+*.bin
+
+# Generated, local or editor-specific
+build/logo-options.png
+.claude/
+*.log

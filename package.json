@@ -1,0 +1,72 @@
+{
+  "name": "gb-radio",
+  "version": "0.1.0",
+  "description": "Turns the cartridge in an Epilogue GB Operator into a radio station of its own music.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "node scripts/check-operator.mjs",
+    "app": "npm run build && electron .",
+    "app:dev": "electron . --dev",
+    "icons": "node scripts/make-icons.mjs",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:mac": "npm run build && electron-builder --mac"
+  },
+  "devDependencies": {
+    "@epilogue/opsdk": "git+https://github.com/epilogue-co/operator-sdk-js.git",
+    "@thenick775/mgba-wasm": "^2.7.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "serialport": "^13.0.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "main": "electron/main.cjs",
+  "author": "GB Radio contributors",
+  "build": {
+    "appId": "io.github.gbradio.app",
+    "productName": "GB Radio",
+    "files": [
+      "dist/**",
+      "electron/**",
+      "build/icon.png",
+      "package.json",
+      "LICENSE",
+      "THIRD-PARTY.md",
+      "licenses/**"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.music",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
+    }
+  },
+  "license": "MIT"
+}
