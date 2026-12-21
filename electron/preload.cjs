@@ -15,8 +15,12 @@ contextBridge.exposeInMainWorld('gbRadioApp', {
   setCloseToTray: (enabled) => ipcRenderer.send('window:close-to-tray', Boolean(enabled)),
   /** The app's version, and whether this is an installed copy that can update itself. */
   appInfo: () => ipcRenderer.invoke('app:info'),
-  /** Looks on GitHub for a newer release. Progress and results arrive through onUpdateStatus. */
-  checkForUpdates: () => ipcRenderer.send('update:check'),
+  /**
+   * Looks on GitHub for a newer release. Progress and results arrive through
+   * onUpdateStatus. `quiet` is for the check at start-up: a newer version is
+   * announced with a notification, and anything else is kept to itself.
+   */
+  checkForUpdates: (quiet) => ipcRenderer.send('update:check', Boolean(quiet)),
   /** Downloads the update that was found, then restarts into it. */
   installUpdate: () => ipcRenderer.send('update:install'),
   onUpdateStatus: (handler) => ipcRenderer.on('update:status', (_event, status) => handler(status)),

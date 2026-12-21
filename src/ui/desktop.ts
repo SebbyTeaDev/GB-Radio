@@ -27,7 +27,7 @@ interface AppBridge {
   onCommand(handler: (command: AppCommand) => void): void
   setCloseToTray(enabled: boolean): void
   appInfo(): Promise<{ version: string; canUpdate: boolean }>
-  checkForUpdates(): void
+  checkForUpdates(quiet: boolean): void
   installUpdate(): void
   onUpdateStatus(handler: (status: UpdateStatus) => void): void
   minimize(): void
@@ -51,37 +51,58 @@ export function reportNowPlaying(state: NowPlaying | null): void {
   bridge.nowPlaying(state)
 }
 
+/** How long after start-up the app looks for a newer version, so it never slows the first cartridge. */
+const START_UP_CHECK_MS = 5000
+
 /**
- * Wires up "Check for updates" in Settings: shows the version, checks GitHub
- * when asked, and offers to install a newer release when there is one.
+ * Wires up updates in Settings: shows the version, checks GitHub when asked
+ * (and once at start-up, if `onStart` says so), and offers to install a newer
+ * release when there is one. Nothing is downloaded until the user chooses.
  */
-export function initUpdates(version: HTMLElement, button: HTMLButtonElement, message: HTMLElement): void {
+export function initUpdates(
+  elements: { version: HTMLElement; button: HTMLButtonElement; message: HTMLElement; settingsButton: HTMLElement },
+  onStart: () => boolean,
+): void {
   if (!bridge) return
+  const { version, button, message, settingsButton } = elements
   let found = '' // the newer version waiting to be installed, if any
+  let quiet = false // the check in progress is the start-up one: stay silent unless there is news
   const idle = () => {
     button.disabled = false
     button.textContent = found ? `Install ${found}` : 'Check for updates'
   }
+
   void bridge.appInfo().then((info) => {
     version.textContent = `Version ${info.version}`
+    if (!info.canUpdate) return
+    setTimeout(() => {
+      if (!onStart() || found || button.disabled) return
+      quiet = true
+      bridge.checkForUpdates(true)
+    }, START_UP_CHECK_MS)
   })
+
   button.addEventListener('click', () => {
     button.disabled = true
+    quiet = false
     if (found) bridge.installUpdate()
-    else bridge.checkForUpdates()
+    else bridge.checkForUpdates(false)
   })
+
   bridge.onUpdateStatus((status) => {
     switch (status.state) {
       case 'checking':
-        message.textContent = 'Checking…'
+        if (!quiet) message.textContent = 'Checking…'
         break
       case 'current':
-        message.textContent = `You have the latest version (${status.version}).`
+        if (!quiet) message.textContent = `You have the latest version (${status.version}).`
         idle()
         break
       case 'available':
         found = status.version
         message.textContent = `Version ${status.version} is available.`
+        settingsButton.dataset.update = status.version
+        settingsButton.title = `Version ${status.version} is available`
         idle()
         break
       case 'downloading':
@@ -91,10 +112,12 @@ export function initUpdates(version: HTMLElement, button: HTMLButtonElement, mes
         message.textContent = `Installing ${status.version}. GB Radio will restart.`
         break
       case 'error':
-        message.textContent = status.message
+        // A failed start-up check (offline, say) is not worth interrupting anyone for.
+        if (!quiet) message.textContent = status.message
         idle()
         break
     }
+    if (status.state !== 'checking') quiet = false
   })
 }
 

@@ -294,6 +294,7 @@ function setUpUpdates(window) {
 
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), canUpdate: app.isPackaged && process.platform === 'win32' }))
 
+  let quiet = false // the check in progress was started by the app, not by a click
   let updater = null
   const getUpdater = () => {
     if (updater) return updater
@@ -301,7 +302,17 @@ function setUpUpdates(window) {
     updater.autoDownload = false // only when the user says so
     updater.autoInstallOnAppQuit = false
     updater.on('checking-for-update', () => tell({ state: 'checking' }))
-    updater.on('update-available', (info) => tell({ state: 'available', version: info.version }))
+    updater.on('update-available', (info) => {
+      tell({ state: 'available', version: info.version })
+      if (quiet && Notification.isSupported()) {
+        new Notification({
+          title: `GB Radio ${info.version} is available`,
+          body: 'Open Settings in GB Radio to install it.',
+          silent: true,
+          icon: ICON,
+        }).show()
+      }
+    })
     updater.on('update-not-available', () => tell({ state: 'current', version: app.getVersion() }))
     updater.on('download-progress', (progress) => tell({ state: 'downloading', percent: Math.round(progress.percent) }))
     updater.on('update-downloaded', (info) => {
@@ -313,8 +324,9 @@ function setUpUpdates(window) {
     return updater
   }
 
-  ipcMain.on('update:check', (event) => {
+  ipcMain.on('update:check', (event, isQuiet) => {
     if (!fromThisWindow(event)) return
+    quiet = Boolean(isQuiet)
     if (!app.isPackaged) return tell({ state: 'error', message: 'Updates work in the installed app, not in a development copy.' })
     getUpdater().checkForUpdates().catch(() => {}) // failures arrive through the 'error' event
   })

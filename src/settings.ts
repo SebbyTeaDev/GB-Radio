@@ -11,10 +11,12 @@ export interface Settings {
   theme: string
   /** Desktop app: the close button hides the radio to the tray instead of quitting. */
   closeToTray: boolean
+  /** Desktop app: look for a newer release each time the app starts. */
+  checkUpdatesOnStart: boolean
 }
 
 const KEY = 'gb-radio'
-const DEFAULTS: Settings = { volume: 0.8, muted: false, shuffle: true, repeat: 'all', art: true, theme: 'cartridge', closeToTray: true }
+const DEFAULTS: Settings = { volume: 0.8, muted: false, shuffle: true, repeat: 'all', art: true, theme: 'cartridge', closeToTray: true, checkUpdatesOnStart: true }
 
 export function loadSettings(): Settings {
   try {
