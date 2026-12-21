@@ -1,0 +1,189 @@
+name: Release
+
+# Pushing a tag like v0.2.0 builds the installers and publishes a release.
+#
+#   1. Set "version" in package.json, commit, push.
+#   2. git tag v0.2.0 && git push origin v0.2.0
+#
+# The release stays a draft, invisible to the public, until every installer
+# has been built, checked and attached.
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# Read-only unless a job asks for more (the release jobs add contents: write).
+permissions:
+  contents: read
+
+# The installers are built on GitHub's Windows and macOS runners: a Windows
+# installer needs Windows, a Mac app can only be built and signed on a Mac,
+# and for a public repository those runners are free. See ci.yml for where
+# the Linux job can run.
+
+jobs:
+  verify:
+    name: Tests, and the tag matches the version
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: The tag matches package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match package.json version $version. Update the version, commit, and tag that commit."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: No game data in the repository
+        run: node scripts/check-repo-clean.mjs
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+  draft:
+    name: Create the draft release
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create a draft release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "A release for $TAG already exists; installers will be added to it."
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "GB Radio ${TAG#v}"
+          fi
+
+  windows:
+    name: Windows installer
+    needs: draft
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the page
+        run: npm run build
+
+      - name: Launch the app and run its self-check
+        run: npm run selfcheck
+
+      # --publish never: the release is assembled by this workflow, not by the packaging tool.
+      - name: Build the installer
+        run: npx electron-builder --win --publish never
+
+      - name: Attach the installer and its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          sha256sum GB-Radio-Setup-*.exe > SHA256SUMS-windows.txt
+          cat SHA256SUMS-windows.txt
+          gh release upload "$TAG" GB-Radio-Setup-*.exe SHA256SUMS-windows.txt --repo "$GITHUB_REPOSITORY" --clobber
+
+  # Off until the repository variable BUILD_MAC is 'true'. A Mac build that is
+  # not signed with a Developer ID and notarised will not open on other
+  # people's Macs, so turn this on together with these secrets:
+  #   MAC_CERTIFICATE_P12_BASE64, MAC_CERTIFICATE_PASSWORD  the Developer ID Application certificate
+  #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID  for notarisation
+  mac:
+    name: Mac app
+    needs: draft
+    if: vars.BUILD_MAC == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the page
+        run: npm run build
+
+      - name: Build, sign and notarise the app
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx electron-builder --mac --publish never -c.mac.notarize=true
+
+      - name: Attach the app and its checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          shasum -a 256 GB-Radio-*.dmg GB-Radio-*.zip > SHA256SUMS-mac.txt
+          cat SHA256SUMS-mac.txt
+          gh release upload "$TAG" GB-Radio-*.dmg GB-Radio-*.zip SHA256SUMS-mac.txt --repo "$GITHUB_REPOSITORY" --clobber
+
+  publish:
+    name: Publish the release
+    needs: [windows, mac]
+    # Runs when Windows succeeded and the Mac build succeeded or was switched off.
+    if: ${{ always() && needs.windows.result == 'success' && (needs.mac.result == 'success' || needs.mac.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Make the release public
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -15,7 +15,8 @@
     "app:dev": "electron . --dev",
     "icons": "node scripts/make-icons.mjs",
     "dist:win": "npm run build && electron-builder --win",
-    "dist:mac": "npm run build && electron-builder --mac"
+    "dist:mac": "npm run build && electron-builder --mac",
+    "selfcheck": "node scripts/selfcheck.mjs"
   },
   "devDependencies": {
     "@epilogue/opsdk": "git+https://github.com/epilogue-co/operator-sdk-js.git",
@@ -54,7 +55,8 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "GB-Radio-Setup-${version}.${ext}"
     },
     "mac": {
       "target": [
@@ -65,7 +67,8 @@
       "category": "public.app-category.music",
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist"
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "artifactName": "GB-Radio-${version}-${arch}.${ext}"
     }
   },
   "license": "MIT"
