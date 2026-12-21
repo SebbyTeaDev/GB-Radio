@@ -376,6 +376,8 @@ html.app .app-only { display: inline-flex; gap: 4px; }
 html.app li.app-only { display: list-item; }
 html.app label.app-only { display: flex; margin-top: 10px; }
 html.app p.app-only { display: block; }
+html.app .updates.app-only { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.updates .fine { margin: 0; flex-basis: 100%; min-height: 1.2em; }
 html.app .web-only { display: none; }
 html.app, html.app body { background: transparent; }
 html.app body { display: block; min-height: 0; padding: 22px; overflow: hidden; transition: none; }

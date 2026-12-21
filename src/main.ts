@@ -11,7 +11,7 @@ import { planGen2 } from './tracks/gen2'
 import { planMp2k } from './tracks/mp2k'
 import { planRecipe } from './tracks/recipes'
 import type { TrackPlan } from './tracks/plan'
-import { initDesktop, isDesktopApp, onAppCommand, reportNowPlaying, setCloseToTray } from './ui/desktop'
+import { initDesktop, initUpdates, isDesktopApp, onAppCommand, reportNowPlaying, setCloseToTray } from './ui/desktop'
 import { paint, Stages } from './ui/stages'
 import { applyTheme, defaultTheme, modelOf, themeById, themeFromImage, THEMES, type Theme } from './ui/themes'
 
@@ -425,6 +425,8 @@ closeToTray.addEventListener('change', () => {
   save()
   setCloseToTray(settings.closeToTray)
 })
+
+initUpdates($('app-version'), $<HTMLButtonElement>('check-updates'), $('update-message'))
 
 settingsToggle.addEventListener('click', () => {
   settingsPanel.hidden = !settingsPanel.hidden

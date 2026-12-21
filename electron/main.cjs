@@ -130,6 +130,7 @@ async function createWindow() {
   })
   fitWindowToConsole(window)
   addTrayIcon(window)
+  setUpUpdates(window)
 
   // Links (Playback's download page) open in the user's browser; the window only ever shows the radio.
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -278,6 +279,59 @@ function fitWindowToConsole(window) {
   })
 }
 
+/**
+ * Updates. "Check for updates" in Settings asks GitHub for the latest release
+ * of this repository; if it is newer, the user can have it downloaded and
+ * installed. Nothing is checked or downloaded unless the user asks.
+ *
+ * The download is verified against the checksum published with the release.
+ * The app is not code-signed, so that checksum, fetched over HTTPS from
+ * GitHub, is what vouches for an update.
+ */
+function setUpUpdates(window) {
+  const fromThisWindow = (event) => event.sender === window.webContents
+  const tell = (status) => !window.isDestroyed() && window.webContents.send('update:status', status)
+
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), canUpdate: app.isPackaged && process.platform === 'win32' }))
+
+  let updater = null
+  const getUpdater = () => {
+    if (updater) return updater
+    updater = require('electron-updater').autoUpdater
+    updater.autoDownload = false // only when the user says so
+    updater.autoInstallOnAppQuit = false
+    updater.on('checking-for-update', () => tell({ state: 'checking' }))
+    updater.on('update-available', (info) => tell({ state: 'available', version: info.version }))
+    updater.on('update-not-available', () => tell({ state: 'current', version: app.getVersion() }))
+    updater.on('download-progress', (progress) => tell({ state: 'downloading', percent: Math.round(progress.percent) }))
+    updater.on('update-downloaded', (info) => {
+      tell({ state: 'installing', version: info.version })
+      quitting = true // let the window close even with close-to-tray on
+      updater.quitAndInstall(true, true) // install quietly, then start the new version
+    })
+    updater.on('error', (error) => tell({ state: 'error', message: describeUpdateError(error) }))
+    return updater
+  }
+
+  ipcMain.on('update:check', (event) => {
+    if (!fromThisWindow(event)) return
+    if (!app.isPackaged) return tell({ state: 'error', message: 'Updates work in the installed app, not in a development copy.' })
+    getUpdater().checkForUpdates().catch(() => {}) // failures arrive through the 'error' event
+  })
+  ipcMain.on('update:install', (event) => {
+    if (!fromThisWindow(event) || !app.isPackaged) return
+    tell({ state: 'downloading', percent: 0 })
+    getUpdater().downloadUpdate().catch(() => {})
+  })
+}
+
+function describeUpdateError(error) {
+  const text = String(error?.message ?? error)
+  if (/latest\.yml|404|Cannot find/i.test(text)) return 'No update information was found for the latest release.'
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|net::|network/i.test(text)) return 'Could not reach GitHub. Check your connection and try again.'
+  return 'The update could not be completed: ' + text.split('\n')[0].slice(0, 160)
+}
+
 /** Reports whether the page came up properly, saves a picture of it, and quits. */
 async function runSelfTest(window) {
   await new Promise((resolve) => setTimeout(resolve, Number(process.env.GBRADIO_SELFTEST_WAIT_MS) || 4000))
@@ -325,6 +379,12 @@ async function runSelfTest(window) {
     viewport: [innerWidth, innerHeight],
     layout: document.querySelector('.radio').dataset.layout,
   }))()`)
+  // Settings shows the version, and Check for updates answers (a development copy says it cannot update).
+  report.updates = await window.webContents.executeJavaScript(`(async () => {
+    document.getElementById('check-updates').click()
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    return { version: document.getElementById('app-version').textContent, message: document.getElementById('update-message').textContent }
+  })()`)
   report.engineStarts = engine.started
   report.engineError = engine.error
   report.engineName = engine.name

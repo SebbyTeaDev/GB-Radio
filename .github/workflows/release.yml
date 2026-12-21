@@ -122,7 +122,9 @@ jobs:
           cd release
           sha256sum GB-Radio-Setup-*.exe > SHA256SUMS-windows.txt
           cat SHA256SUMS-windows.txt
-          gh release upload "$TAG" GB-Radio-Setup-*.exe SHA256SUMS-windows.txt --repo "$GITHUB_REPOSITORY" --clobber
+          # latest.yml and the .blockmap are what "Check for updates" in the app reads:
+          # the newest version, the installer's name and its checksum.
+          gh release upload "$TAG" GB-Radio-Setup-*.exe GB-Radio-Setup-*.exe.blockmap latest.yml SHA256SUMS-windows.txt --repo "$GITHUB_REPOSITORY" --clobber
 
   # Off until the repository variable BUILD_MAC is 'true'. A Mac build that is
   # not signed with a Developer ID and notarised will not open on other
