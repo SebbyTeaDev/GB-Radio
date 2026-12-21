@@ -134,9 +134,22 @@ starting the sound engine, naming the tracks, looking the game up, fetching the 
 
 ```
 npm test          # unit tests
+npm run selfcheck # launches the desktop app and has it check itself (after npm run build)
 npm run check     # asks the Operator for its firmware and what is in the slot
 node scripts/dev-dump.mjs   # reads the cartridge into .cache/ (git-ignored) for testing the song finder
 ```
+
+Every push and pull request runs the tests, a check that no game data has been committed, and the desktop
+app's self-check on Windows (`.github/workflows/ci.yml`).
+
+### Releasing
+
+1. Set `"version"` in `package.json`, commit and push.
+2. Tag that commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+
+`.github/workflows/release.yml` then runs the tests, builds the Windows installer, attaches it with its
+checksum to a draft release, and publishes the release once everything is attached. The Mac build is off until
+the repository variable `BUILD_MAC` is `true` and the signing secrets named in the workflow are set.
 
 The way the engine's functions are located follows [saptapper](https://github.com/loveemu/saptapper) by
 loveemu, the tool behind most GSF soundtrack rips.

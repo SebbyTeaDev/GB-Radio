@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+# One run per branch: a newer push makes the older run's answer irrelevant.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only. Nothing here publishes anything.
+permissions:
+  contents: read
+
+# Where the jobs run.
+#
+# This repository is public, so GitHub's runners cost nothing and are the
+# default for everything. The Linux job can be moved to a self-hosted runner
+# by setting the repository variable CI_RUNNER to the runner's name, without a
+# commit, the same way the Website repository does it. Two things to know
+# before doing that:
+#
+#   - GitHub's guidance is not to attach self-hosted runners to a public
+#     repository, because a pull request can run code on them. The expression
+#     below pins a fork's pull request to ubuntu-latest before it reads the
+#     variable, so no setting can route a stranger's code to the runner; keep
+#     "Require approval for all outside collaborators" on as a second layer.
+#   - The desktop job needs Windows, which a Linux runner cannot provide.
+
+jobs:
+  test:
+    name: Tests and build
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: No game data in the repository
+        run: node scripts/check-repo-clean.mjs
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build the page
+        run: npm run build
+
+  desktop:
+    name: Desktop app self-check (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the page
+        run: npm run build
+
+      # Launches the real app and has it check itself: the page loads with the
+      # isolation the sound engine needs, the console drags, the window
+      # minimises and restores, the tray icon exists, closing hides to the tray.
+      - name: Launch the app and run its self-check
+        run: npm run selfcheck
